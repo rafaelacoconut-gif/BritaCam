@@ -211,7 +211,9 @@ public class VideoToFrames implements Runnable {
                             }
                         }
                         if (outputImageFormat != null) {
-                            HookMain.data_buffer = getDataFromImage(image, COLOR_FormatNV21);
+                            Rect cropRect = image.getCropRect();
+                            HookMain.data_buffer = TransformUtils.transformNV21(
+                                    getDataFromImage(image, COLOR_FormatNV21), cropRect.width(), cropRect.height());
                         }
                         image.close();
                     }

@@ -78,6 +78,10 @@ public class HookMain implements IXposedHookLoadPackage {
     public static Surface c2_reader_Surfcae_1;
     public static MediaPlayer c2_player;
     public static MediaPlayer c2_player_1;
+    public static GlTransformSurface mplayer1_gl;
+    public static GlTransformSurface mMediaPlayer_gl;
+    public static GlTransformSurface c2_player_gl;
+    public static GlTransformSurface c2_player_1_gl;
     public static Surface c2_virtual_surface;
     public static SurfaceTexture c2_virtual_surfaceTexture;
     public boolean need_recreate;
@@ -289,6 +293,7 @@ public class HookMain implements IXposedHookLoadPackage {
             protected void afterHookedMethod(MethodHookParam param) throws Throwable {
                 super.afterHookedMethod(param);
                 if (param.args[0] instanceof Application) {
+                    FloatingAdjustPopup.init((Application) param.args[0]);
                     try {
                         toast_content = ((Application) param.args[0]).getApplicationContext();
                     } catch (Exception ee) {
@@ -379,6 +384,7 @@ public class HookMain implements IXposedHookLoadPackage {
                 is_someone_playing = false;
                 XposedBridge.log("【VCAM】开始预览");
                 start_preview_camera = (Camera) param.thisObject;
+                FloatingAdjustPopup.onCameraActive(video_path);
                 if (ori_holder != null) {
 
                     if (mplayer1 == null) {
@@ -388,10 +394,15 @@ public class HookMain implements IXposedHookLoadPackage {
                         mplayer1 = null;
                         mplayer1 = new MediaPlayer();
                     }
+                    if (mplayer1_gl != null) {
+                        mplayer1_gl.release();
+                        mplayer1_gl = null;
+                    }
                     if (!ori_holder.getSurface().isValid() || ori_holder == null) {
                         return;
                     }
-                    mplayer1.setSurface(ori_holder.getSurface());
+                    mplayer1_gl = GlTransformSurface.create(ori_holder.getSurface());
+                    mplayer1.setSurface(mplayer1_gl != null ? mplayer1_gl.getInputSurface() : ori_holder.getSurface());
                     File sfile = new File(Environment.getExternalStorageDirectory().getPath() + "/DCIM/Camera1/" + "no-silent.jpg");
                     if (!(sfile.exists() && (!is_someone_playing))) {
                         mplayer1.setVolume(0, 0);
@@ -418,13 +429,6 @@ public class HookMain implements IXposedHookLoadPackage {
 
 
                 if (mSurfacetexture != null) {
-                    if (mSurface == null) {
-                        mSurface = new Surface(mSurfacetexture);
-                    } else {
-                        mSurface.release();
-                        mSurface = new Surface(mSurfacetexture);
-                    }
-
                     if (mMediaPlayer == null) {
                         mMediaPlayer = new MediaPlayer();
                     } else {
@@ -432,7 +436,20 @@ public class HookMain implements IXposedHookLoadPackage {
                         mMediaPlayer = new MediaPlayer();
                     }
 
-                    mMediaPlayer.setSurface(mSurface);
+                    if (mMediaPlayer_gl != null) {
+                        mMediaPlayer_gl.release();
+                        mMediaPlayer_gl = null;
+                    }
+
+                    if (mSurface == null) {
+                        mSurface = new Surface(mSurfacetexture);
+                    } else {
+                        mSurface.release();
+                        mSurface = new Surface(mSurfacetexture);
+                    }
+
+                    mMediaPlayer_gl = GlTransformSurface.create(mSurface);
+                    mMediaPlayer.setSurface(mMediaPlayer_gl != null ? mMediaPlayer_gl.getInputSurface() : mSurface);
 
                     File sfile = new File(Environment.getExternalStorageDirectory().getPath() + "/DCIM/Camera1/" + "no-silent.jpg");
                     if (!(sfile.exists() && (!is_someone_playing))) {
@@ -457,6 +474,13 @@ public class HookMain implements IXposedHookLoadPackage {
                         XposedBridge.log("【VCAM】" + e.toString());
                     }
                 }
+            }
+        });
+
+        XposedHelpers.findAndHookMethod("android.hardware.Camera", lpparam.classLoader, "release", new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                FloatingAdjustPopup.onCameraInactive();
             }
         });
 
@@ -689,6 +713,7 @@ public class HookMain implements IXposedHookLoadPackage {
     }
 
     private void process_camera2_play() {
+        FloatingAdjustPopup.onCameraActive(video_path);
 
         if (c2_reader_Surfcae != null) {
             if (c2_hw_decode_obj != null) {
@@ -738,7 +763,12 @@ public class HookMain implements IXposedHookLoadPackage {
                 c2_player.release();
                 c2_player = new MediaPlayer();
             }
-            c2_player.setSurface(c2_preview_Surfcae);
+            if (c2_player_gl != null) {
+                c2_player_gl.release();
+                c2_player_gl = null;
+            }
+            c2_player_gl = GlTransformSurface.create(c2_preview_Surfcae);
+            c2_player.setSurface(c2_player_gl != null ? c2_player_gl.getInputSurface() : c2_preview_Surfcae);
             File sfile = new File(Environment.getExternalStorageDirectory().getPath() + "/DCIM/Camera1/" + "no-silent.jpg");
             if (!sfile.exists()) {
                 c2_player.setVolume(0, 0);
@@ -765,7 +795,12 @@ public class HookMain implements IXposedHookLoadPackage {
                 c2_player_1.release();
                 c2_player_1 = new MediaPlayer();
             }
-            c2_player_1.setSurface(c2_preview_Surfcae_1);
+            if (c2_player_1_gl != null) {
+                c2_player_1_gl.release();
+                c2_player_1_gl = null;
+            }
+            c2_player_1_gl = GlTransformSurface.create(c2_preview_Surfcae_1);
+            c2_player_1.setSurface(c2_player_1_gl != null ? c2_player_1_gl.getInputSurface() : c2_preview_Surfcae_1);
             File sfile = new File(Environment.getExternalStorageDirectory().getPath() + "/DCIM/Camera1/" + "no-silent.jpg");
             if (!sfile.exists()) {
                 c2_player_1.setVolume(0, 0);
@@ -810,6 +845,8 @@ public class HookMain implements IXposedHookLoadPackage {
         return c2_virtual_surface;
     }
 
+    private static Class c2_close_hooked_class;
+
     private void process_camera2_init(Class hooked_class) {
 
         XposedHelpers.findAndHookMethod(hooked_class, "onOpened", CameraDevice.class, new XC_MethodHook() {
@@ -822,6 +859,10 @@ public class HookMain implements IXposedHookLoadPackage {
                     c2_player.reset();
                     c2_player.release();
                     c2_player = null;
+                }
+                if (c2_player_gl != null) {
+                    c2_player_gl.release();
+                    c2_player_gl = null;
                 }
                 if (c2_hw_decode_obj_1 != null) {
                     c2_hw_decode_obj_1.stopDecode();
@@ -837,12 +878,26 @@ public class HookMain implements IXposedHookLoadPackage {
                     c2_player_1.release();
                     c2_player_1 = null;
                 }
+                if (c2_player_1_gl != null) {
+                    c2_player_1_gl.release();
+                    c2_player_1_gl = null;
+                }
                 c2_preview_Surfcae_1 = null;
                 c2_reader_Surfcae_1 = null;
                 c2_reader_Surfcae = null;
                 c2_preview_Surfcae = null;
                 is_first_hook_build = true;
                 XposedBridge.log("【VCAM】打开相机C2");
+
+                if (param.args[0] != null && c2_close_hooked_class != param.args[0].getClass()) {
+                    c2_close_hooked_class = param.args[0].getClass();
+                    XposedHelpers.findAndHookMethod(c2_close_hooked_class, "close", new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam paramd) {
+                            FloatingAdjustPopup.onCameraInactive();
+                        }
+                    });
+                }
 
                 File file = new File(video_path + "virtual.mp4");
                 File toast_control = new File(Environment.getExternalStorageDirectory().getPath() + "/DCIM/Camera1/" + "no_toast.jpg");
@@ -1141,6 +1196,7 @@ public class HookMain implements IXposedHookLoadPackage {
                     if (hw_decode_obj != null) {
                         hw_decode_obj.stopDecode();
                     }
+                    FloatingAdjustPopup.onCameraActive(video_path);
                     hw_decode_obj = new VideoToFrames();
                     hw_decode_obj.setSaveFrames("", OutputImageFormat.NV21);
                     hw_decode_obj.decode(video_path + "virtual.mp4");
@@ -1185,7 +1241,8 @@ public class HookMain implements IXposedHookLoadPackage {
 
     //以下代码来源：https://blog.csdn.net/jacke121/article/details/73888732
     private Bitmap getBMP(String file) throws Throwable {
-        return BitmapFactory.decodeFile(file);
+        TransformConfig.loadIfNeeded(video_path);
+        return TransformUtils.transformBitmap(BitmapFactory.decodeFile(file));
     }
 
     private static byte[] rgb2YCbCr420(int[] pixels, int width, int height) {
