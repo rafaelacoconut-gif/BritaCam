@@ -82,6 +82,8 @@ public class HookMain implements IXposedHookLoadPackage {
     public static GlTransformSurface mMediaPlayer_gl;
     public static GlTransformSurface c2_player_gl;
     public static GlTransformSurface c2_player_1_gl;
+    public static volatile Camera c1_active_camera;
+    public static volatile CameraDevice c2_active_device;
     public static Surface c2_virtual_surface;
     public static SurfaceTexture c2_virtual_surfaceTexture;
     public boolean need_recreate;
@@ -384,6 +386,7 @@ public class HookMain implements IXposedHookLoadPackage {
                 is_someone_playing = false;
                 XposedBridge.log("【VCAM】开始预览");
                 start_preview_camera = (Camera) param.thisObject;
+                c1_active_camera = start_preview_camera;
                 FloatingAdjustPopup.onCameraActive(video_path);
                 if (ori_holder != null) {
 
@@ -481,7 +484,10 @@ public class HookMain implements IXposedHookLoadPackage {
             XposedHelpers.findAndHookMethod("android.hardware.Camera", lpparam.classLoader, "release", new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) {
-                    FloatingAdjustPopup.onCameraInactive();
+                    if (param.thisObject != null && param.thisObject == c1_active_camera) {
+                        c1_active_camera = null;
+                        FloatingAdjustPopup.onCameraInactive();
+                    }
                 }
             });
         } catch (Throwable t) {
@@ -911,13 +917,19 @@ public class HookMain implements IXposedHookLoadPackage {
                 is_first_hook_build = true;
                 XposedBridge.log("【VCAM】打开相机C2");
 
+                if (param.args[0] instanceof CameraDevice) {
+                    c2_active_device = (CameraDevice) param.args[0];
+                }
                 if (param.args[0] != null && c2_close_hooked_class != param.args[0].getClass()) {
                     c2_close_hooked_class = param.args[0].getClass();
                     try {
                         XposedHelpers.findAndHookMethod(c2_close_hooked_class, "close", new XC_MethodHook() {
                             @Override
                             protected void afterHookedMethod(MethodHookParam paramd) {
-                                FloatingAdjustPopup.onCameraInactive();
+                                if (paramd.thisObject != null && paramd.thisObject == c2_active_device) {
+                                    c2_active_device = null;
+                                    FloatingAdjustPopup.onCameraInactive();
+                                }
                             }
                         });
                     } catch (Throwable t) {
@@ -1222,6 +1234,7 @@ public class HookMain implements IXposedHookLoadPackage {
                     if (hw_decode_obj != null) {
                         hw_decode_obj.stopDecode();
                     }
+                    c1_active_camera = camera_onPreviewFrame;
                     FloatingAdjustPopup.onCameraActive(video_path);
                     hw_decode_obj = new VideoToFrames();
                     hw_decode_obj.setSaveFrames("", OutputImageFormat.NV21);

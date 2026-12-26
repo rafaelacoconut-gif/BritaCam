@@ -27,6 +27,7 @@ import android.widget.TextView;
 import java.lang.ref.WeakReference;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 import de.robv.android.xposed.XposedBridge;
 
@@ -40,6 +41,7 @@ public class FloatingAdjustPopup {
     private static final int ACCENT_COLOR = 0xFF00D2A0;
 
     private static final AtomicBoolean initialized = new AtomicBoolean(false);
+    private static final AtomicLong sessionSeq = new AtomicLong(0);
     private static final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private static volatile boolean cameraActive = false;
@@ -59,12 +61,16 @@ public class FloatingAdjustPopup {
             application.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
                 @Override
                 public void onActivityCreated(Activity activity, Bundle savedInstanceState) {
-                    currentActivityRef = new WeakReference<>(activity);
+                    if (!isActivityUsable(currentActivityRef.get())) {
+                        currentActivityRef = new WeakReference<>(activity);
+                    }
                 }
 
                 @Override
                 public void onActivityStarted(Activity activity) {
-                    currentActivityRef = new WeakReference<>(activity);
+                    if (!isActivityUsable(currentActivityRef.get())) {
+                        currentActivityRef = new WeakReference<>(activity);
+                    }
                 }
 
                 @Override
@@ -112,12 +118,19 @@ public class FloatingAdjustPopup {
     public static void onCameraActive(String videoPath) {
         activeVideoPath = videoPath;
         cameraActive = true;
+        final long seq = sessionSeq.incrementAndGet();
         TransformConfig.loadIfNeeded(videoPath);
 
         mainHandler.post(new Runnable() {
             @Override
             public void run() {
+                if (!cameraActive || sessionSeq.get() != seq) {
+                    return;
+                }
                 Activity activity = currentActivityRef.get();
+                if (!isActivityUsable(activity)) {
+                    activity = cameraActivityRef.get();
+                }
                 if (isActivityUsable(activity)) {
                     cameraActivityRef = new WeakReference<>(activity);
                     attachToActivity(activity);
@@ -132,9 +145,13 @@ public class FloatingAdjustPopup {
 
     public static void onCameraInactive() {
         cameraActive = false;
+        final long seq = sessionSeq.incrementAndGet();
         mainHandler.post(new Runnable() {
             @Override
             public void run() {
+                if (cameraActive || sessionSeq.get() != seq) {
+                    return;
+                }
                 Activity camAct = cameraActivityRef.get();
                 if (camAct != null) {
                     removeFromActivity(camAct);
@@ -189,6 +206,17 @@ public class FloatingAdjustPopup {
             }
             overlay.setTranslationX(savedCollapsedX);
             overlay.setTranslationY(savedCollapsedY);
+            final View addedOverlay = overlay;
+            final FrameLayout targetDecor = decorView;
+            addedOverlay.post(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        clampPosition(addedOverlay, targetDecor, activity);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
         } catch (Throwable t) {
             XposedBridge.log("【VCAM】[popup-attach] " + t);
         }
