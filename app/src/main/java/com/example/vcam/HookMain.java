@@ -477,12 +477,16 @@ public class HookMain implements IXposedHookLoadPackage {
             }
         });
 
-        XposedHelpers.findAndHookMethod("android.hardware.Camera", lpparam.classLoader, "release", new XC_MethodHook() {
-            @Override
-            protected void afterHookedMethod(MethodHookParam param) {
-                FloatingAdjustPopup.onCameraInactive();
-            }
-        });
+        try {
+            XposedHelpers.findAndHookMethod("android.hardware.Camera", lpparam.classLoader, "release", new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    FloatingAdjustPopup.onCameraInactive();
+                }
+            });
+        } catch (Throwable t) {
+            XposedBridge.log("【VCAM】[c1-release-hook] " + t);
+        }
 
         XposedHelpers.findAndHookMethod("android.hardware.Camera", lpparam.classLoader, "setPreviewDisplay", SurfaceHolder.class, new XC_MethodHook() {
             @Override
@@ -701,6 +705,24 @@ public class HookMain implements IXposedHookLoadPackage {
             }
         });
 
+        try {
+            XC_MethodHook imageAcquireHook = new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    if (FloatingAdjustPopup.isCameraActive() && !TransformConfig.isIdentity()) {
+                        Object res = param.getResult();
+                        if (res instanceof android.media.Image) {
+                            TransformUtils.transformAcquiredImage((android.media.Image) res);
+                        }
+                    }
+                }
+            };
+            XposedHelpers.findAndHookMethod("android.media.ImageReader", lpparam.classLoader, "acquireLatestImage", imageAcquireHook);
+            XposedHelpers.findAndHookMethod("android.media.ImageReader", lpparam.classLoader, "acquireNextImage", imageAcquireHook);
+        } catch (Throwable t) {
+            XposedBridge.log("【VCAM】[image-acquire-hook] " + t);
+        }
+
 
         XposedHelpers.findAndHookMethod("android.hardware.camera2.CameraCaptureSession.CaptureCallback", lpparam.classLoader, "onCaptureFailed", CameraCaptureSession.class, CaptureRequest.class, CaptureFailure.class,
                 new XC_MethodHook() {
@@ -891,12 +913,16 @@ public class HookMain implements IXposedHookLoadPackage {
 
                 if (param.args[0] != null && c2_close_hooked_class != param.args[0].getClass()) {
                     c2_close_hooked_class = param.args[0].getClass();
-                    XposedHelpers.findAndHookMethod(c2_close_hooked_class, "close", new XC_MethodHook() {
-                        @Override
-                        protected void afterHookedMethod(MethodHookParam paramd) {
-                            FloatingAdjustPopup.onCameraInactive();
-                        }
-                    });
+                    try {
+                        XposedHelpers.findAndHookMethod(c2_close_hooked_class, "close", new XC_MethodHook() {
+                            @Override
+                            protected void afterHookedMethod(MethodHookParam paramd) {
+                                FloatingAdjustPopup.onCameraInactive();
+                            }
+                        });
+                    } catch (Throwable t) {
+                        XposedBridge.log("【VCAM】[c2-close-hook] " + t);
+                    }
                 }
 
                 File file = new File(video_path + "virtual.mp4");

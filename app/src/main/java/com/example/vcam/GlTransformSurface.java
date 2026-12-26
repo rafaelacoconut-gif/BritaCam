@@ -115,6 +115,13 @@ public class GlTransformSurface implements SurfaceTexture.OnFrameAvailableListen
         if (targetSurface == null || !targetSurface.isValid()) {
             return null;
         }
+        try {
+            String desc = targetSurface.toString();
+            if (desc != null && (desc.contains("Surface(name=null") || desc.contains("ImageReader"))) {
+                return null;
+            }
+        } catch (Throwable ignored) {
+        }
         GlTransformSurface wrapper = new GlTransformSurface(targetSurface);
         if (wrapper.start()) {
             return wrapper;
@@ -129,6 +136,7 @@ public class GlTransformSurface implements SurfaceTexture.OnFrameAvailableListen
 
     private boolean start() {
         glThread = new HandlerThread("VCAM-GL");
+        glThread.setDaemon(true);
         glThread.start();
         glHandler = new Handler(glThread.getLooper());
 
@@ -324,30 +332,34 @@ public class GlTransformSurface implements SurfaceTexture.OnFrameAvailableListen
         released = true;
         TransformConfig.removeListener(this);
 
-        if (glHandler != null && glThread != null && glThread.isAlive()) {
+        final HandlerThread threadToQuit = glThread;
+        final Handler handlerRef = glHandler;
+        glHandler = null;
+        glThread = null;
+
+        if (handlerRef != null && threadToQuit != null && threadToQuit.isAlive()) {
             final CountDownLatch latch = new CountDownLatch(1);
-            glHandler.post(new Runnable() {
+            handlerRef.post(new Runnable() {
                 @Override
                 public void run() {
                     try {
                         releaseGlInternal();
                     } finally {
                         latch.countDown();
-                        if (glThread != null) {
-                            glThread.quitSafely();
+                        try {
+                            threadToQuit.quitSafely();
+                        } catch (Throwable ignored) {
                         }
                     }
                 }
             });
             try {
-                latch.await(600, TimeUnit.MILLISECONDS);
+                latch.await(250, TimeUnit.MILLISECONDS);
             } catch (InterruptedException ignored) {
             }
         } else {
             releaseGlInternal();
         }
-        glHandler = null;
-        glThread = null;
     }
 
     private void releaseGlInternal() {
@@ -393,7 +405,8 @@ public class GlTransformSurface implements SurfaceTexture.OnFrameAvailableListen
                     EGL14.eglDestroyContext(eglDisplay, eglContext);
                     eglContext = EGL14.EGL_NO_CONTEXT;
                 }
-                EGL14.eglTerminate(eglDisplay);
+                // Never call EGL14.eglTerminate(EGL_DEFAULT_DISPLAY) inside a host process
+                EGL14.eglReleaseThread();
                 eglDisplay = EGL14.EGL_NO_DISPLAY;
             }
         } catch (Throwable ignored) {

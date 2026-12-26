@@ -13,6 +13,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
+import android.view.ContextThemeWrapper;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -123,6 +124,10 @@ public class FloatingAdjustPopup {
                 }
             }
         });
+    }
+
+    public static boolean isCameraActive() {
+        return cameraActive;
     }
 
     public static void onCameraInactive() {
@@ -555,7 +560,7 @@ public class FloatingAdjustPopup {
 
         parent.addView(rowHeader);
 
-        SeekBar seekBar = new SeekBar(ctx);
+        SeekBar seekBar = new SeekBar(new ContextThemeWrapper(ctx, android.R.style.Theme_DeviceDefault));
         seekBar.setMax(max);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             ColorStateList tint = ColorStateList.valueOf(ACCENT_COLOR);
